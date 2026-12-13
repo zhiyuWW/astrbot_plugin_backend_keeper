@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>后台服务保活管家</title>
+<style>
+  :root {
+    --bg: #f6f7f5; --surface: #ffffff; --surface-soft: #f0f2ee; --line: #dde2da;
+    --text: #1c2420; --muted: #5f6c65; --accent: #2c6e49; --accent-soft: #e6f2eb;
+    --ok: #1f7a4c; --ok-bg: #e7f6ee; --warn: #9a6310; --warn-bg: #fdf4e3;
+    --bad: #b42318; --bad-bg: #feeceb; --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121614; --surface: #1a201d; --surface-soft: #222925; --line: #2d3732;
+      --text: #e8eee9; --muted: #98a69e; --accent: #52b788; --accent-soft: #1b3328;
+      --ok: #52d194; --ok-bg: #162e23; --warn: #f0b44c; --warn-bg: #322714;
+      --bad: #f97066; --bad-bg: #341b1a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 24px 44px; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 7px 13px; font-size: 13px; cursor: pointer; font-weight: 500; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { color: var(--bad); border-color: var(--line); }
+  button.danger:hover:not(:disabled) { border-color: var(--bad); background: var(--bad-bg); }
+  button.small { padding: 5px 10px; font-size: 12.5px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .banner { display: none; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 13px; white-space: pre-wrap; }
+  .banner.show { display: block; }
+  .banner.err { background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); }
+  .banner.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 15px; }
+  .stat-card .k { font-size: 12px; color: var(--muted); }
+  .stat-card .v { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .metrics-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .metric-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 11px 15px; }
+  .metric-head { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  .metric-head strong { color: var(--text); font-size: 14px; }
+  .meter { height: 7px; background: var(--surface-soft); border-radius: 999px; overflow: hidden; }
+  .meter-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
+  .meter-fill.warn { background: var(--warn); }
+  .meter-fill.bad { background: var(--bad); }
+  .list { display: flex; flex-direction: column; gap: 12px; }
+  .svc-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .svc-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+  .svc-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .svc-title h2 { font-size: 16px; margin: 0; }
+  .code-tag { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  .pill.healthy, .pill.external { background: var(--ok-bg); color: var(--ok); }
+  .pill.starting, .pill.restarting, .pill.unhealthy, .pill.yielded { background: var(--warn-bg); color: var(--warn); }
+  .pill.stopped { background: var(--surface-soft); color: var(--muted); }
+  .svc-desc { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; padding: 10px 12px; background: var(--surface-soft); border-radius: 9px; margin-bottom: 12px; font-size: 12.5px; }
+  .meta-item span { display: block; color: var(--muted); font-size: 11.5px; }
+  .meta-item strong { font-weight: 600; word-break: break-all; }
+  .svc-err { color: var(--bad); background: var(--bad-bg); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; margin-bottom: 10px; }
+  .svc-warn { color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; margin-bottom: 10px; }
+  .svc-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .toggle-group { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .toggle-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+  .panel-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 16px; }
+  .panel-box.hidden, .hidden { display: none; }
+  .panel-box h3 { margin: 0 0 10px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+  pre.log-view { margin: 0; padding: 12px; background: #101412; color: #d9e6de; border-radius: 8px; max-height: 360px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .form-field { display: flex; flex-direction: column; gap: 4px; }
+  .form-field.full { grid-column: 1 / -1; }
+  .form-field label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .form-field input, .form-field textarea, .form-field select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 13px/1.4 inherit; }
+  .form-field textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 64px; }
+  .form-hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .form-checks { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 12px 0; }
+  .fieldset-box { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+  .fieldset-box h4 { margin: 0 0 10px; font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .empty { text-align: center; color: var(--muted); padding: 28px; background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>后台服务保活管家</h1>
+      <p class="sub">统一托管与保活本地反代、生图、TTS、STT 及任意自定义本地服务 · 支持系统高负载自动卸载让路 · 每 5 秒刷新</p>
+    </div>
+    <div class="actions">
+      <button type="button" id="btnRefresh">刷新状态</button>
+      <button type="button" id="btnStartAll">全部启动</button>
+      <button type="button" id="btnStopAll" class="danger">全部停止</button>
+      <button type="button" id="btnAdd" class="primary">+ 新增后端</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" role="status"></div>
+
+  <section class="summary-grid" id="summaryGrid">
+    <div class="stat-card"><div class="k">托管后端数</div><div class="v" id="statTotal">—</div></div>
+    <div class="stat-card"><div class="k">运行中</div><div class="v" id="statRunning">—</div></div>
+    <div class="stat-card"><div class="k">健康探活通过</div><div class="v" id="statHealthy">—</div></div>
+    <div class="stat-card"><div class="k">已开自动保活</div><div class="v" id="statKeepAlive">—</div></div>
+    <div class="stat-card"><div class="k">高负载让路中</div><div class="v" id="statYielded">—</div></div>
+  </section>
+
+  <section class="metrics-bar" id="metricsBar">
+    <div class="metric-card">
+      <div class="metric-head"><span>系统 CPU 占用</span><strong id="mCpuText">—</strong></div>
+      <div class="meter"><div class="meter-fill" id="mCpuBar" style="width:0%"></div></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-head"><span>系统 GPU 占用</span><strong id="mGpuText">—</strong></div>
+      <div class="meter"><div class="meter-fill" id="mGpuBar" style="width:0%"></div></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-head"><span>系统内存占用</span><strong id="mMemText">—</strong></div>
+      <div class="meter"><div class="meter-fill" id="mMemBar" style="width:0%"></div></div>
+    </div>
+  </section>
+
+  <section id="backendList" class="list">
+    <div class="empty">正在读取后端服务状态…</div>
+  </section>
+
+  <section id="editorBox" class="panel-box hidden">
+    <h3><span id="editorTitle">新增受管后端</span><button type="button" class="small" id="btnCloseEditor">取消</button></h3>
+    <form id="backendForm">
+      <div class="form-grid">
+        <div class="form-field"><label>后端 ID（唯一标识，如 my_tts）</label><input id="fId" required placeholder="例如 my_backend"></div>
+        <div class="form-field"><label>显示名称</label><input id="fName" required placeholder="例如 本地语音后端"></div>
+        <div class="form-field full"><label>说明（可选）</label><input id="fDesc" placeholder="用途、监听端口等简要说明"></div>
+        <div class="form-field full"><label>启动命令（完整命令串，支持带引号参数）</label><input id="fCommand" required placeholder="/path/to/python /path/to/server.py --port 9000"></div>
+        <div class="form-field"><label>工作目录（可选）</label><input id="fCwd" placeholder="/path/to/workdir"></div>
+        <div class="form-field"><label>监听端口（0 表示不检测端口）</label><input id="fPort" type="number" min="0" max="65535" value="0"></div>
+        <div class="form-field full"><label>健康检查 URL（可选，如 http://127.0.0.1:9000/health）</label><input id="fHealthUrl" placeholder="http://127.0.0.1:9000/health"></div>
+        <div class="form-field full"><label>附加环境变量（每行一条 KEY=VALUE，可选）</label><textarea id="fEnv" placeholder="PYTHONUNBUFFERED=1"></textarea></div>
+      </div>
+
+      <div class="fieldset-box">
+        <h4>
+          <span>高负载自动让路策略（高负载卸载释放内存，任务结束后自动拉起保活）</span>
+          <label class="toggle-label"><input type="checkbox" id="fLyEnabled"> 启用高负载让路</label>
+        </h4>
+        <div class="form-grid">
+          <div class="form-field"><label>CPU 阈值 %（留空不检测）</label><input id="fLyCpu" type="number" min="1" max="100" step="0.5" placeholder="例如 85"></div>
+          <div class="form-field"><label>GPU 阈值 %（留空不检测）</label><input id="fLyGpu" type="number" min="1" max="100" step="0.5" placeholder="例如 85"></div>
+          <div class="form-field"><label>内存阈值 %（留空不检测）</label><input id="fLyMem" type="number" min="1" max="100" step="0.5" placeholder="例如 88"></div>
+          <div class="form-field"><label>CPU 唤起预估增量 %（留空自动观测）</label><input id="fLyCpuDelta" type="number" min="0" max="100" step="0.5" placeholder="例如 5"></div>
+          <div class="form-field"><label>GPU 唤起预估增量 %（留空自动观测）</label><input id="fLyGpuDelta" type="number" min="0" max="100" step="0.5" placeholder="例如 10"></div>
+          <div class="form-field"><label>内存唤起预估增量 %（留空自动观测）</label><input id="fLyMemDelta" type="number" min="0" max="100" step="0.5" placeholder="例如 30"></div>
+          <div class="form-field">
+            <label>阈值组合布尔关系</label>
+            <select id="fLyLogic">
+              <option value="or">任一达标即让路 (OR)</option>
+              <option value="and">全部已设指标达标才让路 (AND)</option>
+              <option value="custom">自定义布尔表达式</option>
+            </select>
+          </div>
+          <div class="form-field"><label>高负载卸载防抖时间（秒）</label><input id="fLyYieldDebounce" type="number" min="0" max="3600" step="1" value="10"></div>
+          <div class="form-field"><label>低负载恢复防抖时间（秒）</label><input id="fLyRecoverDebounce" type="number" min="0" max="3600" step="1" value="20"></div>
+          <div class="form-field full hidden" id="fLyExprWrap">
+            <label>自定义布尔表达式（可用变量：cpu、gpu、mem；运算符：and / or / not 或 &amp;&amp; / || / !）</label>
+            <input id="fLyExpr" placeholder="例如 (cpu and gpu) or mem">
+            <div class="form-hint">仅能引用上方已填写阈值的变量；例如 <code>(cpu and gpu) or mem</code> 表示「CPU 与 GPU 同时超阈值，或内存超阈值」时卸载。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-checks">
+        <label class="toggle-label"><input type="checkbox" id="fAutoStart" checked> 插件加载时自动启动</label>
+        <label class="toggle-label"><input type="checkbox" id="fKeepAlive" checked> 异常退出时自动保活重启</label>
+      </div>
+      <div class="btn-group">
+        <button type="submit" class="primary">保存后端配置</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="logBox" class="panel-box hidden">
+    <h3><span id="logTitle">运行日志</span><div class="btn-group"><button type="button" class="small" id="btnRefreshLog">刷新日志</button><button type="button" class="small" id="btnCloseLog">关闭</button></div></h3>
+    <pre id="logContent" class="log-view"></pre>
+  </section>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

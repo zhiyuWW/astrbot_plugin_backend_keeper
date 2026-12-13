@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+.DS_Store
+*.log
+*.tmp
+*.bak*
+.venv/
+venv/

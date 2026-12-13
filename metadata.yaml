@@ -1,0 +1,11 @@
+name: astrbot_plugin_backend_keeper
+display_name: 后台服务保活管家
+desc: 统一托管与保活本地辅助后端（反代、生图、TTS、STT 及任意自定义本地服务）。默认不内置任何后端，全部在面板手动配置；支持实时状态监控、手动启停、日志查看、系统高负载自动卸载让路与余量防抖恢复。
+version: 1.3.0
+author: zhiyuWW
+repo: https://github.com/zhiyuWW/astrbot_plugin_backend_keeper
+license: MIT
+views:
+  - name: panel
+    title: 服务保活管家
+    description: 查看与手动控制受管后台服务（启停、重启、保活开关、高负载让路、日志与新增后端）

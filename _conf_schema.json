@@ -1,0 +1,20 @@
+{
+  "check_interval_seconds": {
+    "description": "保活巡检与健康探测周期（秒）",
+    "type": "int",
+    "default": 5,
+    "hint": "每隔多少秒检查一次受管进程是否存活与健康（最小 2 秒，最大 60 秒）。"
+  },
+  "auto_start_on_load": {
+    "description": "插件加载时自动启动已开启自启的服务",
+    "type": "bool",
+    "default": true,
+    "hint": "关闭后，所有受管服务仅在面板手动点击启动时运行。"
+  },
+  "admin_panel_user_ids": {
+    "description": "额外允许访问面板的用户名（逗号分隔，可留空）",
+    "type": "string",
+    "default": "",
+    "hint": "AstrBot 仪表盘管理员默认拥有全部权限；通常无需填写。"
+  }
+}
